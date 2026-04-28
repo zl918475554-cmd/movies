@@ -30,6 +30,17 @@ function getStorage(): Storage | null {
   return window.localStorage;
 }
 
+function loadData(): StorageState {
+  const storage = getStorage();
+  if (!storage) {
+    return { templates: [], records: [], statistics: [] };
+  }
+  const templates = readTemplatesFromStorage(storage);
+  const records = readRecordsFromStorage(storage);
+  const statistics = calculateStatistics(records, templates);
+  return { templates, records, statistics };
+}
+
 export function LotteryStatisticsPage() {
   const [storageState, setStorageState] = useState<StorageState>({
     templates: [],
@@ -38,21 +49,19 @@ export function LotteryStatisticsPage() {
   });
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [chartType, setChartType] = useState<ChartType>("bar");
+  const [isInitialized, setIsInitialized] = useState(false);
 
   useEffect(() => {
-    const storage = getStorage();
-    const templates = readTemplatesFromStorage(storage);
-    const records = readRecordsFromStorage(storage);
-    const statistics = calculateStatistics(records, templates);
+    const data = loadData();
+    setStorageState(data);
 
-    setStorageState({ templates, records, statistics });
-
-    if (statistics.length > 0 && !selectedTemplateId) {
-      const firstStat = statistics[0];
+    if (data.statistics.length > 0) {
+      const firstStat = data.statistics[0];
       if (firstStat) {
         setSelectedTemplateId(firstStat.templateId);
       }
     }
+    setIsInitialized(true);
   }, []);
 
   const { statistics } = storageState;
@@ -60,6 +69,16 @@ export function LotteryStatisticsPage() {
 
   const totalSpins = statistics.reduce((sum, s) => sum + s.totalSpins, 0);
   const totalTemplates = statistics.length;
+
+  if (!isInitialized) {
+    return (
+      <section className="flex flex-col items-center justify-center gap-4 xl:h-[calc(100dvh-9.5rem)]">
+        <div className="glass-surface rounded-[var(--radius-lg)] p-8 text-center">
+          <p className="text-lg text-[var(--text-muted)]">載入中...</p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="flex flex-col gap-4 xl:h-[calc(100dvh-9.5rem)]">
@@ -71,6 +90,12 @@ export function LotteryStatisticsPage() {
             </h1>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
               查看您使用過的抽籤模板中獎記錄統計。
+              {totalSpins > 0 && (
+                <span className="ml-2 inline-flex items-center gap-1">
+                  <span className="text-[var(--primary)]">●</span>
+                  累積抽籤 <span className="text-[var(--primary)] font-medium">{totalSpins}</span> 次
+                </span>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -109,10 +134,21 @@ export function LotteryStatisticsPage() {
           <h3 className="mt-6 text-lg text-[var(--text)]">模板列表</h3>
           
           {statistics.length === 0 ? (
-            <div className="mt-4 flex flex-1 items-center justify-center">
-              <p className="text-sm text-[var(--text-muted)]">
-                尚無抽籤記錄，請先使用抽籤功能。
-              </p>
+            <div className="mt-4 flex flex-1 flex-col items-center justify-center gap-4">
+              <div className="mx-auto h-16 w-16 rounded-full bg-white/5" />
+              <div className="text-center">
+                <p className="text-lg text-[var(--text)]">
+                  尚無抽籤記錄
+                </p>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">
+                  請先使用抽籤功能，抽籤記錄將自動顯示在這裡。
+                </p>
+              </div>
+              <Link href="/watchlist/lottery">
+                <Button type="button">
+                  前往抽籤
+                </Button>
+              </Link>
             </div>
           ) : (
             <div className="mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
@@ -154,7 +190,19 @@ export function LotteryStatisticsPage() {
         </section>
 
         <section className="glass-surface flex min-h-0 flex-col rounded-[var(--radius-md)] p-4">
-          {selectedStatistics ? (
+          {statistics.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center">
+              <div className="text-center">
+                <div className="mx-auto h-16 w-16 rounded-full bg-white/5" />
+                <p className="mt-4 text-lg text-[var(--text)]">
+                  尚無統計數據
+                </p>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">
+                  完成抽籤後，統計圖表將顯示在這裡
+                </p>
+              </div>
+            </div>
+          ) : selectedStatistics ? (
             <LotteryStatisticsChart
               statistics={selectedStatistics}
               chartType={chartType}

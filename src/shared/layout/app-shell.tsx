@@ -12,7 +12,8 @@ const navItems = [
   { href: "/", label: "搜尋" },
   { href: "/watchlist", label: "待看清單" },
   { href: "/recommendations", label: "推薦廣場" },
-  { href: "/watchlist/lottery", label: "Lottery" },
+  { href: "/watchlist/lottery", label: "抽籤" },
+  { href: "/watchlist/lottery/statistics", label: "統計" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
