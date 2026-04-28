@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import type {
   LotteryRecord,
   LotteryTemplate,
@@ -10,15 +9,20 @@ export const TEMPLATES_STORAGE_KEY = "movies-to-watch.lottery-templates.v1";
 export const RECORDS_STORAGE_KEY = "movies-to-watch.lottery-records.v1";
 
 function generateId(): string {
-  return crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substring(2);
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return (
+    Date.now().toString(36) +
+    Math.random().toString(36).substring(2) +
+    Math.random().toString(36).substring(2)
+  );
 }
 
 function generateTemplateHash(title: string, options: string[]): string {
   const normalizedOptions = [...options].sort().join("|");
   const data = `${title}:${normalizedOptions}`;
-  if (crypto.createHash) {
-    return crypto.createHash("sha256").update(data).digest("hex");
-  }
+  
   let hash = 0;
   for (let i = 0; i < data.length; i++) {
     const char = data.charCodeAt(i);
