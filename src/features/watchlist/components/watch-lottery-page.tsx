@@ -5,10 +5,20 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildPosterUrl } from "@/features/movies/api/tmdb-client";
 import { buildSlotTrack, pickRandomMovie } from "@/features/watchlist/lib/watch-lottery";
+import {
+  createLotteryRecord,
+  findOrCreateTemplate,
+  readRecordsFromStorage,
+  readTemplatesFromStorage,
+  writeRecordsToStorage,
+  writeTemplatesToStorage,
+} from "@/features/watchlist/lib/lottery-template";
 import { sortWatchlist } from "@/features/watchlist/lib/watchlist-utils";
 import type {
+  LotteryRecord,
   LotteryResult,
   LotteryStatus,
+  LotteryTemplate,
   WatchlistItem,
 } from "@/features/watchlist/types";
 import { formatRating, formatReleaseDate } from "@/shared/lib/format";
@@ -18,6 +28,14 @@ import { Button } from "@/shared/ui/button";
 const ROW_HEIGHT = 84;
 const VISIBLE_ROWS = 3;
 const SPIN_DURATION_MS = 2800;
+const DEFAULT_TEMPLATE_TITLE = "待看清單抽籤";
+
+function getStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return window.localStorage;
+}
 
 export function WatchLotteryPage() {
   const { watchlist } = useAppState();
@@ -31,7 +49,14 @@ export function WatchLotteryPage() {
   const [track, setTrack] = useState<WatchlistItem[]>([]);
   const [offsetPx, setOffsetPx] = useState(0);
   const [animate, setAnimate] = useState(false);
+  const [totalSpins, setTotalSpins] = useState(0);
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const storage = getStorage();
+    const records = readRecordsFromStorage(storage);
+    setTotalSpins(records.length);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -47,6 +72,37 @@ export function WatchLotteryPage() {
     }
     return buildSlotTrack(baseList, 4);
   }, [track, baseList]);
+
+  function getCurrentTemplateOptions(): string[] {
+    return baseList.map((item) => item.title);
+  }
+
+  function recordLotteryResult(winner: WatchlistItem) {
+    const storage = getStorage();
+    const templates = readTemplatesFromStorage(storage);
+    const records = readRecordsFromStorage(storage);
+
+    const options = getCurrentTemplateOptions();
+    const { template, isNew } = findOrCreateTemplate(
+      templates,
+      "quick",
+      DEFAULT_TEMPLATE_TITLE,
+      options,
+    );
+
+    const record = createLotteryRecord(template, winner.title);
+
+    let updatedTemplates = templates;
+    if (isNew) {
+      updatedTemplates = [...templates, template];
+      writeTemplatesToStorage(storage, updatedTemplates);
+    }
+
+    const updatedRecords = [...records, record];
+    writeRecordsToStorage(storage, updatedRecords);
+
+    setTotalSpins(updatedRecords.length);
+  }
 
   function resetTimer() {
     if (timerRef.current) {
@@ -78,6 +134,7 @@ export function WatchLotteryPage() {
       setOffsetPx(0);
       setResult(winner);
       setStatus("done");
+      recordLotteryResult(winner);
       return;
     }
 
@@ -106,6 +163,7 @@ export function WatchLotteryPage() {
       setResult(winner);
       setStatus("done");
       timerRef.current = null;
+      recordLotteryResult(winner);
     }, SPIN_DURATION_MS + 60);
   }
 
@@ -122,9 +180,20 @@ export function WatchLotteryPage() {
             </h1>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
               從待看清單隨機抽一部，決定今天先看哪一部。
+              {totalSpins > 0 && (
+                <span className="ml-2 inline-flex items-center gap-1">
+                  <span className="text-[var(--primary)]">●</span>
+                  累積抽籤 <span className="text-[var(--primary)] font-medium">{totalSpins}</span> 次
+                </span>
+              )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/watchlist/lottery/statistics">
+              <Button type="button" variant="secondary">
+                查看統計
+              </Button>
+            </Link>
             <Button disabled={!canSpin} onClick={spinLottery} type="button">
               {status === "spinning" ? "抽籤中..." : "開始抽籤"}
             </Button>
